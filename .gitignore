@@ -45,3 +45,5 @@ scripts/.env.cloudflare
 # testes de navegador (artefatos do playwright-cli)
 /.playwright-cli
 
+
+.agents/
