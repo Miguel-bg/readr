@@ -1,12 +1,12 @@
-# Migrações do D1
+# D1 migrations
 
-Regra honesta: `d1/schema.sql` usa `create table if not exists` em tudo, que
-**não adiciona colunas nem índices em tabelas que já existem no banco remoto**.
-Toda mudança de esquema numa tabela que já está em produção precisa de:
+Ground rule: `d1/schema.sql` uses `create table if not exists` for everything, which
+**does not add columns or indexes to tables that already exist in the remote database**.
+Every schema change to a table already in production needs:
 
-1. O `schema.sql atualizado` (para bancos novos, ex.: testes/dev frescos);
-2. UMA migração aqui, numerada em ordem, com o `alter` / `create index`
-   idempotente possível (SQLite não tem `add column if not exists`; se rodar
-   duas vezes, o erro "duplicate column" indica que já foi aplicada).
+1. The updated `schema.sql` (for new databases, e.g. fresh tests/dev);
+2. ONE migration here, numbered in order, using the most idempotent `alter` /
+   `create index` available (SQLite has no `add column if not exists`; running it
+   twice and getting "duplicate column" means it was already applied).
 
-Execução: `npx wrangler d1 execute readr --remote --file d1/migrations/000X-nome.sql`
+Run: `npx wrangler d1 execute readr --remote --file=d1/migrations/000X-name.sql`

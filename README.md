@@ -8,7 +8,7 @@ Read with a desktop experience inspired by [TextStack](https://github.com/mrvidu
 
 [![Live app](https://img.shields.io/badge/Live%20App-Open%20Readr-0ea5e9?style=for-the-badge)](https://readr.miguxl.workers.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22c55e?style=for-the-badge)](LICENSE)
-[![Next.js](https://img.shields.io/badge/Next.js-15-black?logo=next.js&style=for-the-badge)](https://nextjs.org/)
+[![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js&style=for-the-badge)](https://nextjs.org/)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-f38020?logo=cloudflare&logoColor=white&style=for-the-badge)](https://workers.cloudflare.com/)
 
 [Try the live app](https://readr.miguxl.workers.dev/) · [Report an issue](https://github.com/Miguel-bg/readr/issues) · [Source code](https://github.com/Miguel-bg/readr)
@@ -30,6 +30,7 @@ Read with a desktop experience inspired by [TextStack](https://github.com/mrvidu
 - [Supported formats](#supported-formats)
 - [Technology stack](#technology-stack)
 - [Architecture](#architecture)
+- [Performance](#performance)
 - [Project structure](#project-structure)
 - [Getting started](#getting-started)
 - [Cloudflare configuration and deployment](#cloudflare-configuration-and-deployment)
@@ -136,13 +137,14 @@ Metadata and cover extraction depend on the information available in the source 
 
 | Layer | Technology | Purpose |
 | --- | --- | --- |
-| Framework | Next.js 15.5 | App Router and application rendering |
-| UI | React 18 + TypeScript | Component-based interface and typed application code |
+| Framework | Next.js 16.5 | App Router and application rendering |
+| UI | React 19 + TypeScript 5 | Component-based interface and typed application code |
 | Styling | Tailwind CSS 3 | Responsive styling |
 | Reader state | Zustand 5 | Reader preferences and client-side state |
-| Localization | next-intl 3 | Portuguese, English, and Spanish interface messages |
+| Localization | next-intl 4 | Portuguese, English, and Spanish interface messages |
+| App theme | next-themes 0.4 | Light and dark application themes |
 | Edge runtime | Cloudflare Workers | Application runtime and deployment target |
-| Next.js adapter | OpenNext for Cloudflare | Builds the Next.js application for Workers |
+| Next.js adapter | OpenNext for Cloudflare 1.20 | Builds the Next.js application for Workers |
 | Database | Cloudflare D1 (SQLite) | Application records and reading data |
 | EPUB processing | JSZip | Reading EPUB package contents |
 | PDF processing | PDF.js | PDF rendering and text access |
@@ -167,7 +169,7 @@ flowchart TD
 
 ### Data storage
 
-- Relational application data is defined in [`d1/schema.sql`](d1/schema.sql).
+- Relational application data is defined in [`d1/schema.sql`](d1/schema.sql), with incremental changes in [`d1/migrations`](d1/migrations).
 - Imported book content is stored as JSON content chunks in `book_content`.
 - File records and binary file chunks are represented by `files` and `file_chunks` tables.
 - The schema separates imported books (`books`) from books created in Readr (`created_books` and `chapters`).
@@ -175,13 +177,29 @@ flowchart TD
 
 The schema splits larger content and files into chunks to stay within D1's per-row size constraints.
 
+## Performance
+
+The current build keeps page weight and data latency low:
+
+- List endpoints return metadata only; full book text and chapters are loaded on demand.
+- Anonymous public lists use a short-lived, per-isolate cache. Authenticated responses are never shared.
+- The browser deduplicates concurrent reads and caches them briefly, invalidating on auth changes, tab focus and mutations.
+- EPUB, PDF and DOCX parsers and image compression are loaded only when needed.
+- New covers and avatars are resized to WebP on upload when that reduces their size.
+- D1 indexes cover catalog ordering, reading progress, shelves and social aggregates.
+- Search is debounced, and long book grids render in batches.
+
+Measurements, implementation notes and the performance checklist live in [`docs/performance.md`](docs/performance.md).
+
 ## Project structure
 
 ```text
 .
 ├── d1/
-│   └── schema.sql              # Cloudflare D1 schema
+│   ├── schema.sql              # Cloudflare D1 schema
+│   └── migrations/             # Incremental D1 migrations
 ├── docs/
+│   ├── performance.md          # Performance notes and measurements
 │   └── screenshots/            # Screenshots used by this README
 ├── public/
 │   └── fonts/                  # Reader fonts
@@ -189,16 +207,20 @@ The schema splits larger content and files into chunks to stay within D1's per-r
 ├── src/
 │   ├── app/                    # Next.js routes and API handlers
 │   ├── components/
+│   │   ├── auth/               # Session and profile providers
+│   │   ├── books/              # Book cards, library and shelves
+│   │   ├── customization/      # App and reader customization
 │   │   ├── editor/             # Book creation and editing
 │   │   ├── home/               # Home and continue-reading UI
-│   │   ├── library/            # Library and shelves
-│   │   ├── reader/             # Reader engine shell and shared controls
+│   │   ├── layout/             # App shell, header and sidebar
 │   │   ├── reader/v2/          # TextStack and Liseur reader interfaces
 │   │   └── ui/                 # Shared UI and providers
 │   ├── lib/                    # Parsers, data access and reader sources
 │   ├── messages/               # pt, en and es translations
+│   ├── server/                 # Auth, D1 store and rate limiting
 │   ├── store/                  # Zustand stores
-│   └── styles/                 # Application and reader styles
+│   ├── styles/                 # Application and reader styles
+│   └── types/                  # Shared TypeScript types
 ├── .env.example                # Local environment template
 ├── open-next.config.ts
 ├── package.json
@@ -209,7 +231,7 @@ The schema splits larger content and files into chunks to stay within D1's per-r
 
 ### Prerequisites
 
-- Node.js and npm.
+- Node.js 20.9 or newer (the minimum for Next.js 16) and npm.
 - A local checkout of this repository.
 
 ### 1. Clone the repository
@@ -256,6 +278,13 @@ Do not commit `.dev.vars` or real secrets to Git.
 npx wrangler d1 execute readr --local --file=d1/schema.sql
 ```
 
+For an existing local database, apply pending migrations in order. See
+[`d1/migrations/README.md`](d1/migrations/README.md) for the rules.
+
+```bash
+npx wrangler d1 execute readr --local --file=d1/migrations/0003-read-performance.sql
+```
+
 ### 5. Start the development server
 
 ```bash
@@ -274,6 +303,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | `npm run deploy` | Build with OpenNext and deploy to Cloudflare Workers |
 | `npm run lint` | Run ESLint (Next.js and TypeScript rules) |
 | `npm run check:reader-translations` | Check reader translation files |
+| `node scripts/check-read-cache.mjs` | Check browser read-cache invalidation and deduplication |
 | `npm run cf-typegen` | Generate Cloudflare environment types |
 
 ## Cloudflare configuration and deployment
@@ -302,7 +332,13 @@ For a remote database, run the schema command with `--remote`:
 npx wrangler d1 execute readr --remote --file=d1/schema.sql
 ```
 
-The schema uses `CREATE TABLE IF NOT EXISTS` and can be applied repeatedly for initial setup. Review schema changes carefully before applying them to a production database.
+The schema uses `CREATE TABLE IF NOT EXISTS` and can be applied repeatedly for initial setup. It does not alter existing tables, so changes to an existing production database also need the matching migration from `d1/migrations`:
+
+```bash
+npx wrangler d1 execute readr --remote --file=d1/migrations/0003-read-performance.sql
+```
+
+Review schema changes carefully before applying them to a production database.
 
 ### Deploy
 
@@ -310,7 +346,7 @@ The schema uses `CREATE TABLE IF NOT EXISTS` and can be applied repeatedly for i
 npm run deploy
 ```
 
-Pushes to `main` also trigger an automatic build and deploy through Cloudflare Workers Builds, so merging a pull request updates the production Worker.
+`npm run deploy` builds the app with OpenNext and uploads the Worker through Wrangler, so it can be run from a local checkout. If the repository is connected to Cloudflare Workers Builds, pushes to `main` trigger the same build and deploy automatically.
 
 The production application is available at:
 

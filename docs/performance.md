@@ -40,7 +40,7 @@
 | 17 Cache costly results | Anonymous public lists cached for 10 seconds, bounded to three keys per isolate. |
 | 18 Fix N+1 | Removed sequential content fetch per imported book and per-person follower calls. |
 | 19 Server-side caching | Short anonymous-only cache; private data is never shared. |
-| 20 Lighthouse | Before/after runs attempted with headless CLI, plus browser Resource Timing measurements. |
+| 20 Lighthouse | Headless Lighthouse before/after runs, plus browser Resource Timing measurements. |
 
 ## Verification
 
@@ -51,13 +51,13 @@ Lint, types, `npm audit` and the OpenNext build were run before deployment.
 Measured on the published site, same network:
 
 | Metric | Before | After |
-+|---|---|---|
+|---|---|---|
 | Lighthouse performance | 57 | 63 |
 | Total blocking time | 2,730 ms | 1,510 ms |
 | Largest contentful paint | 4.0 s | 3.7 s |
-| Total JS transfer | 679 KB | 547 KB |
+| Script transfer (Lighthouse) | 342 KB | 212 KB |
+| Total page weight (Lighthouse) | 679 KB | 547 KB |
 | Home DOMContentLoaded (Playwright) | 4,391 ms | 2,032 ms |
-| Initial scripts (Playwright) | ~312 KB | ~31 KB |
 | `library_public` RPC (warm) | 2,549–4,186 ms | 362–661 ms |
 | `library_public` server time | n/a | 0 ms cached, 283 ms cold |
 | Console errors | `__name is not defined` | none |

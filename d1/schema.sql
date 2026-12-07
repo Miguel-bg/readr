@@ -1,5 +1,5 @@
--- Readr — schema D1 (SQLite). Idempotente: pode rodar mais de uma vez.
--- Backend 100% Cloudflare: sem Supabase, sem R2. Arquivos vivem em `files`/`file_chunks`.
+-- Readr — D1 (SQLite) schema. Idempotent: safe to run more than once.
+-- Fully Cloudflare-hosted: no Supabase, no R2. Files live in `files`/`file_chunks`.
 
 create table if not exists profiles (
   id text primary key,
@@ -17,6 +17,7 @@ create table if not exists profiles (
 create unique index if not exists profiles_email_unique on profiles (email);
 create unique index if not exists profiles_nickname_unique on profiles (nickname) where nickname is not null and nickname <> '';
 create unique index if not exists profiles_public_id_unique on profiles (public_id) where public_id is not null;
+create index if not exists profiles_created_idx on profiles (created_at desc);
 
 create table if not exists books (
   id text primary key,
@@ -37,8 +38,9 @@ create table if not exists books (
   created_at text not null
 );
 create index if not exists books_user_idx on books (user_id, created_at desc);
+create index if not exists books_created_idx on books (created_at desc);
 
--- Conteúdo do livro importado (JSON de blocos) dividido em chunks <= 500 KB por linha (limite de linha do D1: 1 MB).
+-- Imported book content (block JSON) split into chunks <= 500 KB per row (D1 row limit: 1 MB).
 create table if not exists book_content (
   book_id text not null,
   chunk_index integer not null,
@@ -85,6 +87,7 @@ create table if not exists reading_progress (
   updated_at text not null
 );
 create unique index if not exists reading_progress_unique on reading_progress (user_id, book_id, book_source);
+create index if not exists progress_user_updated_idx on reading_progress (user_id, updated_at desc);
 
 create table if not exists customization_settings (
   user_id text primary key references profiles(id) on delete cascade,
@@ -101,6 +104,7 @@ create table if not exists book_reads (
   read_at text not null,
   primary key (user_id, book_id, book_source)
 );
+create index if not exists reads_user_date_idx on book_reads (user_id, read_at);
 
 create table if not exists shelf_items (
   user_id text not null,
@@ -111,6 +115,7 @@ create table if not exists shelf_items (
   updated_at text not null,
   primary key (user_id, book_id, book_source)
 );
+create index if not exists shelf_user_updated_idx on shelf_items (user_id, updated_at desc);
 
 create table if not exists book_reactions (
   user_id text not null,
@@ -120,6 +125,7 @@ create table if not exists book_reactions (
   created_at text not null,
   primary key (user_id, book_id, book_source)
 );
+create index if not exists reactions_book_type_idx on book_reactions (book_id, reaction, book_source);
 
 create table if not exists reviews (
   id text primary key,
@@ -132,6 +138,7 @@ create table if not exists reviews (
   updated_at text not null
 );
 create unique index if not exists reviews_unique on reviews (user_id, book_id, book_source);
+create index if not exists reviews_book_rating_idx on reviews (book_id, book_source, rating);
 
 create table if not exists follows (
   follower_id text not null,
@@ -181,8 +188,8 @@ create table if not exists highlights (
 );
 create index if not exists highlights_reader_lookup on highlights (user_id, book_id, book_source, anchor_start, anchor_end);
 
--- Armazenamento de arquivos em D1 (substitui Supabase Storage e R2).
--- Capas e avatares são públicos; arquivos de livro são privados do dono. Gravação em chunks de ~500 KB.
+-- File storage in D1 (replaces Supabase Storage and R2).
+-- Covers and avatars are public; book files are private to their owner. Stored in chunks of ~500 KB.
 create table if not exists files (
   id text primary key,
   kind text not null check (kind in ('cover','avatar','book')),
