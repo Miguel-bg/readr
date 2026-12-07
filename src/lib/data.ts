@@ -1,8 +1,7 @@
 // Camada de dados do Readr no Cloudflare: todas as funções conversam com o D1
 // através de /api/rpc (o servidor resolve sessão, regras de acesso e SQL).
 // As assinaturas são as mesmas da versão anterior para não reescrever os componentes.
-import { parseBookFile } from '@/lib/reader/parseBook'
-import { CreatedBookSource, ImportedBookSource, readerPageText, repaginateReaderContent } from '@/lib/reader/ReaderSource'
+import { cachedRead, clearReadCache } from '@/lib/read-cache'
 import { countWordsInText } from '@/lib/reader/blocks'
 import type { RpcArgs, RpcNoArgs, RpcResults, Row } from '@/lib/rpc-contract'
 import type { Book, BookSource, CreateBookPayload, CreatedBook, HighlightColor, ReaderHighlight, ReadingProgress, ShelfStatus, UserProfile } from '@/lib/types'
@@ -27,6 +26,11 @@ interface RpcCallOpts {
   keepalive?: boolean
 }
 
+const cachedOperations = new Set<string>([
+  'library_mine', 'library_public', 'created_list_mine', 'created_list_community',
+  'shelf_list', 'profiles_search', 'rankings_get', 'follows_counts',
+])
+
 async function rpc<Op extends keyof RpcArgs>(
   op: Op,
   ...args: RpcArgs[Op] extends RpcNoArgs ? [opts?: RpcCallOpts] : [RpcArgs[Op], opts?: RpcCallOpts]
@@ -38,20 +42,27 @@ async function rpc<Op extends keyof RpcArgs>(
     opts = payload as RpcCallOpts
     payload = {}
   }
-  const response = await fetch('/api/rpc', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ op, args: payload }),
-    credentials: 'same-origin',
-    keepalive: opts?.keepalive === true,
-  })
-  const result = await response.json().catch(() => ({})) as { ok?: boolean; data?: RpcResults[Op]; error?: string; code?: string }
-  if (!response.ok || !result.ok) {
-    // Item 23: o código estruturado viaja com o erro — o cliente reage a NOT_FOUND
-    // sem decifrar a string (que ainda acompanha, para exibição direta).
-    throw Object.assign(new Error(result.error || 'Não foi possível concluir a operação.'), { code: result.code })
+  const load = async () => {
+    const response = await fetch('/api/rpc', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ op, args: payload }),
+      credentials: 'same-origin',
+      keepalive: opts?.keepalive === true,
+    })
+    const result = await response.json().catch(() => ({})) as { ok?: boolean; data?: RpcResults[Op]; error?: string; code?: string }
+    if (!response.ok || !result.ok) {
+      // Item 23: o código estruturado viaja com o erro — o cliente reage a NOT_FOUND
+      // sem decifrar a string (que ainda acompanha, para exibição direta).
+      throw Object.assign(new Error(result.error || 'Não foi possível concluir a operação.'), { code: result.code })
+    }
+    return result.data as RpcResults[Op]
   }
-  return result.data as RpcResults[Op]
+  if (cachedOperations.has(op)) return cachedRead(`${op}:${JSON.stringify(payload)}`, load)
+  // Everything that is not a read invalidates completed and in-flight reads before and after writing.
+  const mutation = !/(?:_get|_list|_mine|_public|_community|_search|_counts)$/.test(op)
+  if (mutation) clearReadCache()
+  try { return await load() } finally { if (mutation) clearReadCache() }
 }
 
 function importedBookOf(row: Row): Book {
@@ -119,6 +130,7 @@ export async function getShelf(userId: string): Promise<Book[]> {
 
 export async function importBook(file: File, userId: string, options: ImportOptions = {}) {
   if (!userId) throw new Error('Entre na sua conta antes de importar um livro.')
+  const { parseBookFile } = await import('@/lib/reader/parseBook')
   const parsed = await parseBookFile(file)
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, '-')
 
@@ -217,6 +229,7 @@ export async function getContinueReading(userId: string): Promise<ContinueReadin
   if (!progress) return null
   const book = progress.book_source === 'imported' ? await getImportedBook(progress.book_id) : await getCreatedBook(progress.book_id)
   if (!book) return null
+  const { CreatedBookSource, ImportedBookSource, readerPageText, repaginateReaderContent } = await import('@/lib/reader/ReaderSource')
   const source = progress.book_source === 'imported'
     ? await new ImportedBookSource(book).load()
     : await new CreatedBookSource(book, (book as CreatedBook).chapters || []).load()
@@ -360,14 +373,16 @@ async function uploadFile(file: File | Blob, kind: 'cover' | 'avatar' | 'book'):
 export async function uploadCover(file: File, userId: string) {
   void userId
   if (!file.type.startsWith('image/')) throw new Error('A capa precisa ser uma imagem.')
-  return uploadFile(file, 'cover')
+  const { compressImage } = await import('@/lib/compress-image')
+  return uploadFile(await compressImage(file, 1200), 'cover')
 }
 
 /** Avatar do perfil (usado pela página Meu perfil). */
 export async function uploadAvatar(file: File, userId: string) {
   void userId
   if (!file.type.startsWith('image/')) throw new Error('O avatar precisa ser uma imagem.')
-  const url = await uploadFile(file, 'avatar')
+  const { compressImage } = await import('@/lib/compress-image')
+  const url = await uploadFile(await compressImage(file, 384), 'avatar')
   await updateProfile({ avatar_url: url })
   return url
 }
@@ -377,9 +392,12 @@ export async function updateProfile(changes: Partial<Pick<UserProfile, 'display_
 }
 
 export async function getCurrentProfile(): Promise<UserProfile | null> {
+  return cachedRead('session', async () => {
   const response = await fetch('/api/auth/session', { credentials: 'same-origin' })
+  if (!response.ok) throw new Error('Não foi possível carregar o perfil.')
   const result = await response.json() as { profile?: UserProfile | null }
   return result.profile ?? null
+  })
 }
 
 export async function deleteAccount(): Promise<void> {

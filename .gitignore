@@ -42,8 +42,9 @@ pnpm-debug.log*
 scripts/.env.cloudflare
 *.tmp
 
-# testes de navegador (artefatos do playwright-cli)
+# testes de navegador (artefatos do playwright)
 /.playwright-cli
+/.playwright-mcp
 
 
 .agents/

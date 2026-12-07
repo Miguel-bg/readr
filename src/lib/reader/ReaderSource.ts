@@ -49,9 +49,10 @@ export function repaginateReaderContent(source: ReaderChapter[], wordsPerPage: n
       pageAnchor = globalAnchor
     }
 
+    const firstParagraphIndex = chapter.blocks.findIndex((item) => item.type === 'paragraph')
     chapter.blocks.forEach((originalBlock, blockIndex) => {
       const block: ReaderBlock = originalBlock.type === 'paragraph'
-        ? { ...originalBlock, dropCap: originalBlock.dropCap ?? blockIndex === chapter.blocks.findIndex((item) => item.type === 'paragraph') }
+        ? { ...originalBlock, dropCap: originalBlock.dropCap ?? blockIndex === firstParagraphIndex }
         : originalBlock
       if (block.type === 'image') {
         if (pageBlocks.length) flush()

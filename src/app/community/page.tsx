@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { BookOpen, Flame, Search, Trophy, UserPlus, Users } from 'lucide-react'
 import { AppShell } from '@/components/layout/AppShell'
-import { getCurrentProfile, getFollowCounts, getProfiles, getRankings, toggleFollow } from '@/lib/data'
+import { getCurrentProfile, getProfiles, getRankings, toggleFollow } from '@/lib/data'
 import type { UserProfile } from '@/lib/types'
 
 type Person = UserProfile & { followers?: number; following?: boolean }
@@ -27,11 +27,7 @@ export default function CommunityPage() {
       if (!active) return
       setMe(current)
       const shuffled = [...profiles].sort(() => Math.random() - 0.5)
-      const enriched = await Promise.all(shuffled.map(async (profile) => {
-        const counts = await getFollowCounts(profile.id, current?.id)
-        return { ...profile, followers: counts.followers, following: counts.isFollowing }
-      }))
-      if (active) { setPeople(enriched); setRankings(ranking as Ranking[]) }
+      if (active) { setPeople(shuffled); setRankings(ranking as Ranking[]) }
     }).catch((cause) => setError(cause instanceof Error ? cause.message : 'Não foi possível carregar a comunidade.')).finally(() => setLoading(false))
     return () => { active = false }
   }, [])

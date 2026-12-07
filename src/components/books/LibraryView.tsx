@@ -36,6 +36,15 @@ export function LibraryView({ mode }: { mode: LibraryMode }) {
   const [rating, setRating] = useState(0)
   const [sort, setSort] = useState<SortMode>('popular')
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [displayLimit, setDisplayLimit] = useState(30)
+  const [searchQuery, setSearchQuery] = useState(query)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearchQuery(query), 150)
+    return () => window.clearTimeout(timer)
+  }, [query])
+  useEffect(() => {
+    setDisplayLimit(30)
+  }, [searchQuery, genre, author, language, publisher, tag, yearMin, yearMax, recentOnly, origin, length, status, rating, sort, mode])
 
   useEffect(() => {
     let active = true
@@ -75,7 +84,7 @@ export function LibraryView({ mode }: { mode: LibraryMode }) {
   const publishers = useMemo(() => Array.from(new Set(books.map((book) => book.publisher).filter(Boolean))) as string[], [books])
   const tags = useMemo(() => Array.from(new Set(books.flatMap((book) => book.tags || []).filter(Boolean))), [books])
   const visibleBooks = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase('pt-BR')
+    const normalized = searchQuery.trim().toLocaleLowerCase('pt-BR')
     return books.filter((book) => {
       if (normalized && !`${book.title} ${book.author} ${book.publisher || ''}`.toLocaleLowerCase('pt-BR').includes(normalized)) return false
       if (genre !== 'all' && book.genre !== genre) return false
@@ -100,7 +109,7 @@ export function LibraryView({ mode }: { mode: LibraryMode }) {
       if (sort === 'rating') return Number(b.average_rating || 0) - Number(a.average_rating || 0)
       return Number(b.reads_count || 0) - Number(a.reads_count || 0)
     })
-  }, [books, query, genre, author, language, publisher, tag, yearMin, yearMax, recentOnly, origin, length, status, rating, sort])
+  }, [books, searchQuery, genre, author, language, publisher, tag, yearMin, yearMax, recentOnly, origin, length, status, rating, sort])
 
   const isCatalog = mode === 'community'
   const content = mode === 'community'
@@ -149,8 +158,9 @@ export function LibraryView({ mode }: { mode: LibraryMode }) {
             {!isCatalog && mode === 'imported' && <nav className="mb-6 flex flex-wrap gap-2"><ShelfTab label="Todos" value="all" active={status} set={setStatus} /><ShelfTab label="Quero ler" value="wishlist" active={status} set={setStatus} /><ShelfTab label="Lendo" value="reading" active={status} set={setStatus} /><ShelfTab label="Concluídos" value="completed" active={status} set={setStatus} /></nav>}
             <section className="grid grid-cols-2 gap-x-5 gap-y-9 sm:grid-cols-3 sm:gap-x-6 md:grid-cols-4 xl:grid-cols-5">
               {mode === 'created' && !loading && <CreateBookCard />}
-              {loading ? Array.from({ length: 10 }, (_, index) => <div key={index} className="aspect-[2/3] animate-pulse rounded bg-black/5" />) : visibleBooks.map((book) => <BookCard key={`${book.source}-${book.id}`} book={book} canEdit={Boolean(profile && book.user_id === profile.id)} from={mode === 'community' ? '/library/community' : mode === 'created' ? '/library/created' : '/library'} />)}
+              {loading ? Array.from({ length: 10 }, (_, index) => <div key={index} className="aspect-[2/3] animate-pulse rounded bg-black/5" />) : visibleBooks.slice(0, displayLimit).map((book) => <BookCard key={`${book.source}-${book.id}`} book={book} canEdit={Boolean(profile && book.user_id === profile.id)} from={mode === 'community' ? '/library/community' : mode === 'created' ? '/library/created' : '/library'} />)}
             </section>
+            {!loading && visibleBooks.length > displayLimit && <button className="secondary-btn mt-8" onClick={() => setDisplayLimit((limit) => limit + 30)}>Mostrar mais livros ({Math.min(displayLimit, visibleBooks.length)} de {visibleBooks.length})</button>}
             {!loading && !error && !visibleBooks.length && <EmptyState icon={isCatalog ? Compass : Library} title={query ? 'Nenhum livro encontrado' : 'Nenhum livro nesta seção'} description={query ? `Não encontramos resultados para “${query}”.` : 'Os livros aparecerão aqui conforme sua atividade.'} href={isCatalog ? '/auth/signup' : '/import'} action={isCatalog ? 'Criar conta' : 'Importar livro'} />}
           </div>
         </section>}

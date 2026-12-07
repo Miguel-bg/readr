@@ -18,26 +18,35 @@ export function Dashboard() {
   const [reading, setReading] = useState<ContinueReadingData | null>(null)
   const [catalog, setCatalog] = useState<Book[]>([])
   const [loading, setLoading] = useState(true)
+  const [readingLoading, setReadingLoading] = useState(true)
+  const [catalogLoading, setCatalogLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     let active = true
     async function load() {
-      setLoading(true); setError('')
+      setLoading(true); setReadingLoading(true); setCatalogLoading(true); setError('')
+      const fail = (cause: unknown) => {
+        if (active) setError(cause instanceof Error ? cause.message : 'Não foi possível carregar sua estante.')
+      }
+      void getCatalogBooks().then((books) => { if (active) setCatalog(books) })
+        .catch(fail).finally(() => { if (active) setCatalogLoading(false) })
       try {
-        const [current, publicCatalog] = await Promise.all([getCurrentProfile(), getCatalogBooks()])
+        const current = await getCurrentProfile()
         if (!active) return
         setProfile(current)
-        setCatalog(publicCatalog)
-        if (!current) return
-        const [ownedImports, authoredBooks, currentReading] = await Promise.all([
-          getImportedLibrary(current.id), getCreatedBooks(current.id), getContinueReading(current.id),
+        if (!current) { setReadingLoading(false); return }
+        void getContinueReading(current.id).then((value) => { if (active) setReading(value) })
+          .catch(fail).finally(() => { if (active) setReadingLoading(false) })
+        const [ownedImports, authoredBooks] = await Promise.all([
+          getImportedLibrary(current.id), getCreatedBooks(current.id),
         ])
         if (!active) return
-        setImported(ownedImports); setCreated(authoredBooks); setReading(currentReading)
+        setImported(ownedImports); setCreated(authoredBooks)
       } catch (cause) {
-        if (active) setError(cause instanceof Error ? cause.message : 'Não foi possível carregar sua estante.')
+        fail(cause)
+        if (active) setReadingLoading(false)
       } finally { if (active) setLoading(false) }
     }
     load()
@@ -58,7 +67,7 @@ export function Dashboard() {
               {profile ? <><Link href="/create" prefetch className="primary-btn"><BookOpen size={17} /> Criar Novo Livro</Link><Link href="/import" prefetch className="secondary-btn"><Upload size={17} /> Importar Livro</Link><span className="text-center text-[8px] uppercase tracking-wide text-muted">EPUB, PDF ou DOCX</span></> : <><Link href="/auth/login" prefetch className="primary-btn">Entrar no Readr</Link><Link href="/auth/signup" prefetch className="secondary-btn">Criar conta</Link></>}
             </div>
           </article>
-          {loading ? <HeroSkeleton /> : <ContinueReadingHero reading={reading} />}
+          {readingLoading ? <HeroSkeleton /> : <ContinueReadingHero reading={reading} />}
         </section>
 
         <section className="grid gap-4 xl:grid-cols-2">
@@ -74,7 +83,7 @@ export function Dashboard() {
         </section>
         <section className="panel mt-6 p-5 sm:p-7">
           <header className="mb-6 flex items-end justify-between"><div><p className="eyebrow">Mais lidos</p><h2 className="mt-2 font-serif text-3xl">Biblioteca</h2></div><Link href="/library/community" className="text-xs font-semibold hover:underline">Ver mais</Link></header>
-          {loading ? <section className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{Array.from({ length: 12 }, (_, index) => <div key={index} className="aspect-[2/3] animate-pulse rounded bg-black/5" />)}</section> : catalog.length ? <section className="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">{catalog.slice(0, 12).map((book) => <BookCard key={`${book.source}-${book.id}`} book={book} from="/" />)}</section> : <p className="rounded-xl border border-dashed border-line py-12 text-center text-xs text-muted">A biblioteca pública ainda não possui livros.</p>}
+          {catalogLoading ? <section className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">{Array.from({ length: 12 }, (_, index) => <div key={index} className="aspect-[2/3] animate-pulse rounded bg-black/5" />)}</section> : catalog.length ? <section className="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">{catalog.slice(0, 12).map((book) => <BookCard key={`${book.source}-${book.id}`} book={book} from="/" />)}</section> : <p className="rounded-xl border border-dashed border-line py-12 text-center text-xs text-muted">A biblioteca pública ainda não possui livros.</p>}
         </section>
         <CustomizationPanel />
       </section>

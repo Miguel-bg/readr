@@ -270,7 +270,7 @@ export const handlers = {
   /* ------------------------------ livros importados ------------------------------ */
 
   async library_mine(_args: RpcArgs['library_mine'], user: SessionUser) {
-    return listBooks({ userId: user.id, withContent: true }, user.id)
+    return listBooks({ userId: user.id }, user.id)
   },
 
   async library_public(_args: RpcArgs['library_public'], user: SessionUser | null) {
@@ -359,7 +359,16 @@ export const handlers = {
       db().prepare('select * from created_books where user_id = ? order by created_at desc').bind(user.id).all<Row>(),
       db().prepare('select * from chapters where created_book_id in (select id from created_books where user_id = ?) order by order_index').bind(user.id).all<Row>(),
     ])
-    return (books.results || []).map((row) => createdBookOut(row, (chapters || []).filter((chapter) => chapter.created_book_id === row.id)))
+    const byBook = new Map<string, Row[]>()
+    for (const chapter of chapters || []) {
+      const group = byBook.get(chapter.created_book_id) || []
+      group.push(chapter)
+      byBook.set(chapter.created_book_id, group)
+    }
+    return (books.results || []).map((row) => {
+      const book = createdBookOut(row, byBook.get(row.id) || [])
+      return { ...book, chapters: [] }
+    })
   },
 
   async created_list_community(_args: RpcArgs['created_list_community'], user: SessionUser | null) {
@@ -545,18 +554,29 @@ export const handlers = {
 
   /* ------------------------------ perfis e atividades ------------------------------ */
 
-  async profiles_search(args: RpcArgs['profiles_search'], _user: SessionUser | null) {
+  async profiles_search(args: RpcArgs['profiles_search'], user: SessionUser | null) {
     const query = String(args.query || '').trim()
+    const enrichedProfiles = async (rows: Row[]) => {
+      if (!rows.length) return []
+      const ids = rows.map((row) => row.id)
+      const placeholders = ids.map(() => '?').join(',')
+      const { results: counts } = await db().prepare(`select following_id,
+        count(*) as followers, max(case when follower_id = ? then 1 else 0 end) as following
+        from follows where following_id in (${placeholders}) group by following_id`)
+        .bind(user?.id || '', ...ids).all<{ following_id: string; followers: number; following: number }>()
+      const byId = new Map(counts.map((row) => [row.following_id, row]))
+      return rows.map((row) => ({ ...profileOut(row), followers: byId.get(row.id)?.followers || 0, following: Boolean(byId.get(row.id)?.following) }))
+    }
     if (!query) {
       const { results } = await db().prepare('select * from profiles order by created_at desc limit 30').all<Row>()
-      return (results || []).map(profileOut)
+      return enrichedProfiles(results || [])
     }
     // Item 33 (banca): % e _ são curingas do LIKE — sem massacrá-los, um
     // apelido com _ casa com qualquer coisa e "%" busca tudo.
     const like = `%${query.replace(/[\\%_]/g, (match) => `\\${match}`)}%`
     const { results } = await db().prepare("select * from profiles where display_name like ? escape '\\' or nickname like ? escape '\\' or public_id = ? order by created_at desc limit 30")
       .bind(like, like, query).all<Row>()
-    return (results || []).map(profileOut)
+    return enrichedProfiles(results || [])
   },
 
   async profile_get(args: RpcArgs['profile_get'], _user: SessionUser | null) {
