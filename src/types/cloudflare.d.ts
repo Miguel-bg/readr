@@ -20,7 +20,7 @@ interface D1QueryResult<T = Record<string, unknown>> {
 
 interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement
-  first<T = Record<string, any>>(column?: string): Promise<T | null>
+  first<T = Record<string, unknown>>(column?: string): Promise<T | null>
   run<T = Record<string, unknown>>(): Promise<D1QueryResult<T>>
   all<T = Record<string, unknown>>(): Promise<D1QueryResult<T>>
   raw(): Promise<unknown[][]>
@@ -28,7 +28,7 @@ interface D1PreparedStatement {
 
 interface D1Database {
   prepare(query: string): D1PreparedStatement
-  batch(statements: D1PreparedStatement[]): Promise<Array<D1QueryResult<any>>>
+  batch(statements: D1PreparedStatement[]): Promise<Array<D1QueryResult>>
 }
 
 interface Fetcher {

@@ -199,6 +199,8 @@ export const ChapterBlocks = memo(function ChapterBlocks({ chapter, startAnchor,
       case 'image':
         out.push(
           <figure key={`rv-i${start}-${index}`} className="rv-figure">
+            {/* O conteúdo do livro inclui imagens locais/data URLs de dimensões desconhecidas. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={block.src}
               alt={block.alt || ''}
@@ -442,7 +444,7 @@ export function useSelection(container: RefObject<HTMLElement | null>) {
     }
     document.addEventListener('selectionchange', onSelectionChange)
     return () => document.removeEventListener('selectionchange', onSelectionChange)
-  }, [])
+  }, [container])
 
   return { selection, setSelection }
 }

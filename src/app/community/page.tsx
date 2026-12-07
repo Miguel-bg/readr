@@ -1,7 +1,9 @@
 'use client'
+/* eslint-disable @next/next/no-img-element -- Avatares públicos podem ser URLs externas sem origem configurada. */
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { BookOpen, Flame, Search, Trophy, UserPlus, Users } from 'lucide-react'
 import { AppShell } from '@/components/layout/AppShell'
 import { getCurrentProfile, getFollowCounts, getProfiles, getRankings, toggleFollow } from '@/lib/data'
@@ -11,6 +13,7 @@ type Person = UserProfile & { followers?: number; following?: boolean }
 type Ranking = { profile: UserProfile; booksRead: number; pagesRead: number; streak: number }
 
 export default function CommunityPage() {
+  const router = useRouter()
   const [me, setMe] = useState<UserProfile | null>(null)
   const [people, setPeople] = useState<Person[]>([])
   const [rankings, setRankings] = useState<Ranking[]>([])
@@ -39,7 +42,7 @@ export default function CommunityPage() {
   }, [people, query])
 
   async function follow(person: Person) {
-    if (!me) { window.location.href = '/auth/login'; return }
+    if (!me) { router.push('/auth/login'); return }
     await toggleFollow(me.id, person.id, Boolean(person.following))
     setPeople((items) => items.map((item) => item.id === person.id ? { ...item, following: !item.following, followers: Math.max(0, Number(item.followers || 0) + (item.following ? -1 : 1)) } : item))
   }

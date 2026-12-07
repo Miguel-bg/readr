@@ -491,6 +491,8 @@ export function TextStackReader({ data }: { data: BookData }) {
       {/* --------------------------------------------------- lightbox */}
       {lightbox && (
         <div className="rv-lightbox" role="dialog" aria-modal="true" onClick={() => setLightbox(null)}>
+          {/* Imagens importadas têm dimensões arbitrárias e devem manter o arquivo original. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={lightbox.src} alt={lightbox.alt} />
           <button type="button" className="rv-lightbox__close" aria-label={t('closeReader')}><X size={20} /></button>
         </div>

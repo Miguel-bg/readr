@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { FormEvent, useEffect, useState } from 'react'
 import { Moon, Search, Sun, UserRound } from 'lucide-react'
@@ -27,7 +28,7 @@ export function Header({ name, avatarUrl }: { name?: string; avatarUrl?: string 
       </form>
       <div className="flex items-center gap-2"><button onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')} className="grid size-9 place-items-center rounded-full hover:bg-white/50" aria-label={mounted && resolvedTheme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'} disabled={!mounted}>{mounted && resolvedTheme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button><Link href={name ? '/profile' : '/auth/login'} prefetch className="flex items-center gap-3">
         <span className="grid size-9 place-items-center overflow-hidden rounded-full bg-gradient-to-br from-[#ead4b0] to-[#273b34] text-sm font-semibold text-white">
-          {avatarUrl ? <img src={avatarUrl} alt={`Avatar de ${name || 'usuário'}`} className="size-full object-cover" /> : name ? name.charAt(0).toUpperCase() : <UserRound size={16} />}
+          {avatarUrl ? <Image src={avatarUrl} alt={`Avatar de ${name || 'usuário'}`} width={36} height={36} unoptimized className="size-full object-cover" /> : name ? name.charAt(0).toUpperCase() : <UserRound size={16} />}
         </span>
         <span className="hidden text-sm font-medium md:block">{name || t('signIn')}</span>
       </Link></div>

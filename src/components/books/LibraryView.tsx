@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { AlertCircle, BookPlus, ChevronDown, Compass, Library, LoaderCircle, RotateCcw, Search, SlidersHorizontal, Upload } from 'lucide-react'
+import { AlertCircle, BookPlus, ChevronDown, Compass, Library, RotateCcw, Search, SlidersHorizontal, Upload } from 'lucide-react'
 import { AppShell } from '@/components/layout/AppShell'
 import { BookCard } from './BookCard'
 import { CreateBookCard } from './CreateBookCard'

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { db, profileOut } from '@/server/store'
 import { constantTimeEquals, hashClientKey, signSessionToken, respondWithSession } from '@/server/auth'
 import { clientIp, giveCapacity, peekRateLimit, rateHit } from '@/server/ratelimit'
+import type { Row } from '@/lib/rpc-contract'
 
 const MAX_FAILURES = 8 // lockout por IP+identificador dentro da janela de 15 min
 
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
   if (!/^[a-f0-9]{64}$/.test(k)) return NextResponse.json({ ok: false, error: 'Não foi possível entrar. Recarregue a página.' }, { status: 400 })
 
   const row = await db().prepare('select * from profiles where lower(email) = ? or lower(nickname) = ?')
-    .bind(identifier, identifier).first<Record<string, any>>()
+    .bind(identifier, identifier).first<Row>()
   if (!row) return rejeitarCredencial(lockBucket)
 
   const hash = await hashClientKey(k, row.kdf_salt)

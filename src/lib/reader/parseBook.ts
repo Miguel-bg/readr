@@ -123,7 +123,7 @@ function chapterTitle(blocks: ReaderBlock[], fallback: string) {
 
 async function parseDocx(file: File) {
   const arrayBuffer = await file.arrayBuffer()
-  const NodeBuffer = (globalThis as any).Buffer
+  const NodeBuffer = (globalThis as typeof globalThis & { Buffer?: typeof Buffer }).Buffer
   const input = NodeBuffer ? { buffer: NodeBuffer.from(arrayBuffer) } : { arrayBuffer }
   const result = await mammoth.convertToHtml(
     input,
@@ -163,7 +163,9 @@ function median(values: number[]) {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
 }
 
-function pdfItemsToLines(items: any[]): PdfLine[] {
+type PdfTextItem = { str?: string; transform?: number[]; height?: number; hasEOL?: boolean }
+
+function pdfItemsToLines(items: PdfTextItem[]): PdfLine[] {
   const lines: PdfLine[] = []
   let current: PdfLine | null = null
   for (const item of items) {
@@ -232,7 +234,10 @@ function pdfLinesToBlocks(lines: PdfLine[], outlineTitle?: string): ReaderBlock[
   return blocks
 }
 
-async function renderPdfPage(page: any, scale = 1.35) {
+type PdfDocument = Awaited<ReturnType<typeof import('pdfjs-dist').getDocument>['promise']>
+type PdfPage = Awaited<ReturnType<PdfDocument['getPage']>>
+
+async function renderPdfPage(page: PdfPage, scale = 1.35) {
   const viewport = page.getViewport({ scale })
   const canvas = window.document.createElement('canvas')
   canvas.width = Math.ceil(viewport.width)
@@ -243,11 +248,11 @@ async function renderPdfPage(page: any, scale = 1.35) {
   return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.86))
 }
 
-async function pdfOutlineByPage(document: any) {
+async function pdfOutlineByPage(document: PdfDocument) {
   const map = new Map<number, string>()
   try {
     const outline = await document.getOutline()
-    const walk = async (items: any[]) => {
+    const walk = async (items: NonNullable<Awaited<ReturnType<PdfDocument['getOutline']>>>) => {
       for (const item of items || []) {
         try {
           const destination = typeof item.dest === 'string' ? await document.getDestination(item.dest) : item.dest
@@ -263,8 +268,8 @@ async function pdfOutlineByPage(document: any) {
 }
 
 async function parsePdf(file: File) {
-  const runningInNode = Boolean((globalThis as any).process?.versions?.node)
-  const pdfjs: any = runningInNode ? await import('pdfjs-dist/legacy/build/pdf.mjs') : await import('pdfjs-dist')
+   const runningInNode = typeof process !== 'undefined' && Boolean(process.versions?.node)
+   const pdfjs = runningInNode ? await import('pdfjs-dist/legacy/build/pdf.mjs') : await import('pdfjs-dist')
   if (!runningInNode) pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.mjs`
   const document = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise
   const chapters: ReaderChapter[] = []
@@ -282,7 +287,7 @@ async function parsePdf(file: File) {
   for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
     const page = await document.getPage(pageNumber)
     const content = await page.getTextContent()
-    const lines = pdfItemsToLines(content.items as any[])
+     const lines = pdfItemsToLines(content.items as PdfTextItem[])
     const blocks = pdfLinesToBlocks(lines, outline.get(pageNumber))
     try {
       const operators = await page.getOperatorList()

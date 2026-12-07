@@ -34,7 +34,7 @@ export async function GET(request: Request, next: { params: Promise<{ id: string
   const { id } = await next.params
   if (!id) return new NextResponse(null, { status: 404, headers: noSniffHeaders() })
 
-  const row = await db().prepare('select kind, owner_id, mime, size, is_public from files where id = ?').bind(id).first<Record<string, any>>()
+  const row = await db().prepare('select kind, owner_id, mime, size, is_public from files where id = ?').bind(id).first<{ kind: string; owner_id: string; mime: string; size: number; is_public: number }>()
   if (!row) return new NextResponse(null, { status: 404, headers: noSniffHeaders() })
 
   if (!Number(row.is_public)) {

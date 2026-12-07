@@ -1,4 +1,5 @@
 'use client'
+/* eslint-disable @next/next/no-img-element -- Avatar do usuário pode ser uma URL externa ou data URL. */
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'

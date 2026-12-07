@@ -125,7 +125,7 @@ export function useBookData(bookId: string): BookData {
     }
     void load()
     return () => { active = false }
-  }, [bookId, source, reloadKey, router, fromParam])
+  }, [bookId, source, reloadKey, router, fromParam, t])
 
   const { chapterStarts, chapterWordCounts, totalWords } = useMemo(() => {
     const starts: number[] = []

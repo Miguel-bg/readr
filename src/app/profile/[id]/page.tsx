@@ -1,7 +1,8 @@
 'use client'
+/* eslint-disable @next/next/no-img-element -- Avatares públicos podem ser URLs externas sem origem configurada. */
 
 import { useEffect, useState } from 'react'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, BookOpen, Flame, UserPlus, Users } from 'lucide-react'
 import { AppShell } from '@/components/layout/AppShell'
@@ -9,12 +10,13 @@ import { getCurrentProfile, getFollowCounts, getProfileActivities, getPublicProf
 import type { UserProfile } from '@/lib/types'
 
 export default function PublicProfilePage() {
+  const router = useRouter()
   const { id } = useParams<{ id: string }>()
   const [me, setMe] = useState<UserProfile | null>(null)
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [counts, setCounts] = useState({ followers: 0, following: 0, isFollowing: false })
   const [metrics, setMetrics] = useState({ booksRead: 0, pagesRead: 0, streak: 0 })
-  const [activities, setActivities] = useState<any[]>([])
+  const [activities, setActivities] = useState<Awaited<ReturnType<typeof getProfileActivities>>>([])
   const [error, setError] = useState('')
   const [followMessage, setFollowMessage] = useState('')
 
@@ -28,7 +30,7 @@ export default function PublicProfilePage() {
   }, [id])
 
   async function follow() {
-    if (!me) { window.location.href = '/auth/login'; return }
+    if (!me) { router.push('/auth/login'); return }
     setFollowMessage('')
     try {
       await toggleFollow(me.id, id, counts.isFollowing)

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { AlertCircle, BookOpen, LoaderCircle, RotateCcw, Upload } from 'lucide-react'
+import { AlertCircle, BookOpen, RotateCcw, Upload } from 'lucide-react'
 import { AppShell } from '@/components/layout/AppShell'
 import { BookCard } from '@/components/books/BookCard'
 import { CreateBookCard } from '@/components/books/CreateBookCard'

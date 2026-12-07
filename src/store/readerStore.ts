@@ -42,20 +42,21 @@ export const useReaderStore = create<ReaderState>()(persist((set) => ({
 }), {
   name: 'readr-reader-preferences',
   version: 3,
-  migrate: (persisted: any) => {
+  migrate: (persisted: unknown) => {
+    const previous = persisted && typeof persisted === 'object' ? persisted as Partial<ReaderState> : null
     // v1/v2 traziam ids antigos de fonte e poucos temas.
-    const legacyFamily = (persisted?.fontFamily ?? '') as string
-    const legacyTheme = persisted?.theme as ReaderTheme | undefined
+    const legacyFamily = String((persisted as Record<string, unknown> | null)?.fontFamily ?? '')
+    const legacyTheme = previous?.theme
     return {
       theme: legacyTheme === 'dark' ? 'dark' : legacyTheme === 'sepia' ? 'sepia' : legacyTheme === 'light' ? 'light' : 'light',
       fontFamily: legacyFamily && ['literata', 'georgia', 'source-sans', 'opendyslexic'].includes(legacyFamily)
         ? legacyFamily
         : (!legacyFamily || ['source-serif', 'lora', 'bitter', 'merriweather', 'serif'].includes(legacyFamily)) ? 'literata' : legacyFamily === 'atkinson' ? 'opendyslexic' : 'source-sans',
-      fontSize: typeof persisted?.fontSize === 'number' ? persisted.fontSize : 20,
-      mobileFontSize: typeof persisted?.mobileFontSize === 'number' ? persisted.mobileFontSize : 22,
-      lineHeight: persisted?.lineHeight === 1.5 || persisted?.lineHeight === 1.65 || persisted?.lineHeight === 1.8 ? persisted.lineHeight : 1.6,
-      textAlign: persisted?.textAlign === 'center' || persisted?.textAlign === 'justify' || persisted?.textAlign === 'left' ? persisted.textAlign : 'left',
-      brightness: typeof persisted?.brightness === 'number' ? persisted.brightness : 100,
+      fontSize: typeof previous?.fontSize === 'number' ? previous.fontSize : 20,
+      mobileFontSize: typeof previous?.mobileFontSize === 'number' ? previous.mobileFontSize : 22,
+      lineHeight: previous?.lineHeight === 1.5 || previous?.lineHeight === 1.65 || previous?.lineHeight === 1.8 ? previous.lineHeight : 1.6,
+      textAlign: previous?.textAlign === 'center' || previous?.textAlign === 'justify' || previous?.textAlign === 'left' ? previous.textAlign : 'left',
+      brightness: typeof previous?.brightness === 'number' ? previous.brightness : 100,
     }
   },
   partialize: (state) => ({
