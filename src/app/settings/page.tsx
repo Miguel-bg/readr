@@ -3,10 +3,10 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
+import { useTheme } from 'next-themes'
 import { AlignJustify, BookOpen, Globe2, MoonStar, Sun, Trash2, Type } from 'lucide-react'
 import { AppShell } from '@/components/layout/AppShell'
 import { ThemeSwitcher } from '@/components/reader/ThemeSwitcher'
-import { useAppTheme } from '@/components/ui/AppThemeProvider'
 import { useLanguage, type AppLanguage } from '@/components/ui/LanguageProvider'
 import { signOut } from '@/lib/auth-client'
 import { useReaderStore } from '@/store/readerStore'
@@ -15,7 +15,7 @@ export default function SettingsPage() {
   const t = useTranslations('settings')
   const common = useTranslations('common')
   const router = useRouter()
-  const { theme, setTheme } = useAppTheme()
+  const { resolvedTheme: theme, setTheme } = useTheme()
   const { language, setLanguage } = useLanguage()
   const { fontFamily, setFontFamily, fontSize, setFontSize, lineHeight, setLineHeight, brightness, setBrightness } = useReaderStore()
   const [deleting, setDeleting] = useState(false)
