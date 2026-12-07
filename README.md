@@ -4,7 +4,7 @@
 
 **A social reading platform to import, create, organize, and enjoy books across screens.**
 
-Read with a desktop experience inspired by [TextStack](https://github.com/mrviduus/textstack) and a mobile experience inspired by [Liseur](https://github.com/chmouel/liseur). Built with Next.js and deployed on Cloudflare Workers, with Cloudflare D1 as its database and file store.
+Readr offers a desktop reading experience inspired by [TextStack](https://github.com/mrviduus/textstack) and a mobile reading experience inspired by [Liseur](https://github.com/chmouel/liseur). Built with Next.js and deployed on Cloudflare Workers, with Cloudflare D1 as its database and file store.
 
 [![Live app](https://img.shields.io/badge/Live%20App-Open%20Readr-0ea5e9?style=for-the-badge)](https://readr.miguxl.workers.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22c55e?style=for-the-badge)](LICENSE)
@@ -116,7 +116,7 @@ Imported book records can include metadata, cover information, and a table of co
 ### Personalization and accessibility
 
 - Six reader color themes: light, cream, sepia, gray, dark, and black.
-- Reader typefaces: Literata, Georgia, Source Sans, and OpenDyslexic.
+- Reader typefaces: Literata, Georgia, Source Sans 3, and OpenDyslexic.
 - Adjustable font size, text alignment, line spacing, and screen brightness.
 - Light and dark application themes.
 - Interface localization for Portuguese, English, and Spanish.
@@ -138,7 +138,8 @@ Metadata and cover extraction depend on the information available in the source 
 | Layer | Technology | Purpose |
 | --- | --- | --- |
 | Framework | Next.js 16.5 | App Router and application rendering |
-| UI | React 19 + TypeScript 5 | Component-based interface and typed application code |
+| UI | React 19 | Component-based interface |
+| Language | TypeScript 5 | Typed application code |
 | Styling | Tailwind CSS 3 | Responsive styling |
 | Reader state | Zustand 5 | Reader preferences and client-side state |
 | Localization | next-intl 4 | Portuguese, English, and Spanish interface messages |
@@ -155,17 +156,20 @@ Metadata and cover extraction depend on the information available in the source 
 
 Readr is deployed as a Next.js application running on Cloudflare Workers. Cloudflare D1 is the application's database. The repository configuration does not define a separate Supabase, R2, or KV service.
 
-```mermaid
-flowchart TD
-    A[Browser: desktop or mobile] --> B[Next.js / React application]
-    B --> C[Cloudflare Worker via OpenNext]
-    C --> D[(Cloudflare D1 / SQLite)]
-    E[EPUB / PDF / DOCX import] --> F[Format parsers]
-    F --> G[Normalized book content]
-    G --> D
-    D --> H[Reader, library, profiles and community data]
-    H --> B
+```text
+Browser (desktop or mobile)
+        │
+        ▼
+Next.js / React application
+        │
+        ▼
+Cloudflare Worker via OpenNext
+        │
+        ▼
+Cloudflare D1 (SQLite)
 ```
+
+The import flow is: EPUB, PDF or DOCX → format parser → normalized book content → D1. Reader, library, profile and community screens then read that data back through the Worker.
 
 ### Data storage
 
