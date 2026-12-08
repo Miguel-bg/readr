@@ -122,11 +122,11 @@ function chapterTitle(blocks: ReaderBlock[], fallback: string) {
 }
 
 async function parseDocx(file: File) {
+  // 100% no navegador: o mammoth recebe o ArrayBuffer nativo. Nada de Buffer,
+  // `fs` ou qualquer caminho Node — o parser nunca roda no Worker.
   const arrayBuffer = await file.arrayBuffer()
-  const NodeBuffer = (globalThis as typeof globalThis & { Buffer?: typeof Buffer }).Buffer
-  const input = NodeBuffer ? { buffer: NodeBuffer.from(arrayBuffer) } : { arrayBuffer }
   const result = await mammoth.convertToHtml(
-    input,
+    { arrayBuffer },
     {
       convertImage: mammoth.images.imgElement(async (image) => ({
         src: `data:${image.contentType};base64,${await image.read('base64')}`,
@@ -268,9 +268,11 @@ async function pdfOutlineByPage(document: PdfDocument) {
 }
 
 async function parsePdf(file: File) {
-   const runningInNode = typeof process !== 'undefined' && Boolean(process.versions?.node)
-   const pdfjs = runningInNode ? await import('pdfjs-dist/legacy/build/pdf.mjs') : await import('pdfjs-dist')
-  if (!runningInNode) pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.mjs`
+  // Build de navegador apenas. O worker vem empacotado pelo bundler (asset
+  // local), sem CDN externo e sem ramo Node/`legacy` — o Worker da Cloudflare
+  // nunca carrega este módulo, então o bundle de servidor fica limpo.
+  const pdfjs = await import('pdfjs-dist')
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString()
   const document = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise
   const chapters: ReaderChapter[] = []
   let coverBlob: Blob | null = null
@@ -287,7 +289,7 @@ async function parsePdf(file: File) {
   for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
     const page = await document.getPage(pageNumber)
     const content = await page.getTextContent()
-     const lines = pdfItemsToLines(content.items as PdfTextItem[])
+    const lines = pdfItemsToLines(content.items as PdfTextItem[])
     const blocks = pdfLinesToBlocks(lines, outline.get(pageNumber))
     try {
       const operators = await page.getOperatorList()
