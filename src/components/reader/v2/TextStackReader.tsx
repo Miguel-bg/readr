@@ -37,6 +37,12 @@ const ALIGN_OPTIONS: Array<{ value: 'left' | 'center' | 'justify'; key: string }
   { value: 'justify', key: 'alignJustify' },
 ]
 
+const WIDTH_OPTIONS: Array<{ value: number; key: string }> = [
+  { value: 560, key: 'marginNarrow' },
+  { value: 680, key: 'marginNormal' },
+  { value: 800, key: 'marginWide' },
+]
+
 /* ==========================================================================
  * Leitor desktop — visual 1:1 de mrviduus/textstack (AGPL-3.0):
  * top bar 56px fixa, coluna de ~680px com scroll vertical por capítulo,
@@ -47,11 +53,20 @@ const ALIGN_OPTIONS: Array<{ value: 'left' | 'center' | 'justify'; key: string }
  * ========================================================================== */
 
 export function TextStackReader({ data }: { data: BookData }) {
-  const { theme, setTheme, fontFamily, setFontFamily, fontSize, setFontSize, lineHeight, setLineHeight, textAlign, setTextAlign } = useReaderStore()
+  const {
+    theme, setTheme,
+    fontFamily, setFontFamily,
+    fontSize, setFontSize,
+    lineHeight, setLineHeight,
+    textAlign, setTextAlign,
+    readingMode, setReadingMode,
+    readingWidth, setReadingWidth,
+  } = useReaderStore()
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const articleRef = useRef<HTMLElement>(null)
   const frameRef = useRef(0)
+  const [resizeTick, setResizeTick] = useState(0)
 
   const {
     t,
@@ -62,6 +77,7 @@ export function TextStackReader({ data }: { data: BookData }) {
     chapterStart,
     chapterWords,
     viewAnchor,
+    viewAnchorRef,
     chapterIndexRef,
     pendingJump,
     jumpTick,
@@ -98,6 +114,10 @@ export function TextStackReader({ data }: { data: BookData }) {
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null)
 
   /* --------------------------------------------- restore de posição no cap */
+  // Campos estáveis extraídos do `data`: o objeto inteiro muda a cada gravação
+  // de progresso e recriaria o callback, reiniciando o efeito de reflow.
+  const saveProgressAt = data.saveProgress
+  const totalWords = data.totalWords
   const probeTopAnchor = useCallback(() => {
     requestAnimationFrame(() => {
       const element = scrollRef.current
@@ -109,25 +129,50 @@ export function TextStackReader({ data }: { data: BookData }) {
       }
       if (anchor == null) return
       setViewAnchorNow(anchor)
-      data.saveProgress(anchor, chapterIndexRef.current, data.totalWords ? Math.max(0, Math.min(100, Math.round(((anchor + 1) / data.totalWords) * 100))) : 0)
+      saveProgressAt(anchor, chapterIndexRef.current, totalWords ? Math.max(0, Math.min(100, Math.round(((anchor + 1) / totalWords) * 100))) : 0)
     })
-  }, [data, setViewAnchorNow, chapterIndexRef])
+  }, [saveProgressAt, totalWords, setViewAnchorNow, chapterIndexRef])
+
+  /* Reflow por janela redimensionada também precisa reancorar o topo. */
+  useEffect(() => {
+    let timer: number | null = null
+    const onResize = () => {
+      if (timer !== null) window.clearTimeout(timer)
+      timer = window.setTimeout(() => setResizeTick((value) => value + 1), 120)
+    }
+    window.addEventListener('resize', onResize)
+    return () => {
+      window.removeEventListener('resize', onResize)
+      if (timer !== null) window.clearTimeout(timer)
+    }
+  }, [])
 
   useLayoutEffect(() => {
     if (chapterIndex == null) return
     const element = scrollRef.current
     const article = articleRef.current
+    if (!element || !article) return
     const pending = pendingJump.current
-    if (!element || !article || !pending) return
-    pendingJump.current = null
-    if (pending.kind === 'anchor') {
-      const rect = rectForAnchor(article, pending.anchor)
+    if (pending) {
+      pendingJump.current = null
+      if (pending.kind === 'anchor') {
+        const rect = rectForAnchor(article, pending.anchor)
+        if (rect) element.scrollTop = Math.max(0, rect.top + element.scrollTop - 108)
+      } else {
+        element.scrollTop = 0
+      }
+      probeTopAnchor()
+      return
+    }
+    // Fonte, espaçamento, alinhamento, largura da coluna ou viewport mudaram:
+    // o pixel mudou, a palavra não. Recoloca a mesma âncora no topo.
+    const anchor = viewAnchorRef.current
+    if (anchor > chapterStart) {
+      const rect = rectForAnchor(article, anchor)
       if (rect) element.scrollTop = Math.max(0, rect.top + element.scrollTop - 108)
-    } else {
-      element.scrollTop = 0
     }
     probeTopAnchor()
-  }, [chapterIndex, jumpTick, data.chapters, probeTopAnchor, pendingJump])
+  }, [chapterIndex, jumpTick, resizeTick, fontSize, fontFamily, lineHeight, textAlign, readingWidth, chapterStart, data.chapters, probeTopAnchor, pendingJump, viewAnchorRef])
 
   /* ---------------------------------------------------------- scroll →ancora */
   const onScroll = useCallback(() => {
@@ -426,6 +471,21 @@ export function TextStackReader({ data }: { data: BookData }) {
                     aria-label={t(item.value)}
                     onClick={() => setTheme(item.value)}
                   />
+                ))}
+              </div>
+            </div>
+            <div className="rv-settings-drawer__section">
+              <label>{t('view')}</label>
+              <div className="rv-settings-drawer__options">
+                <button type="button" className={readingMode === 'paginated' ? 'active' : ''} onClick={() => setReadingMode('paginated')}>{t('pages')}</button>
+                <button type="button" className={readingMode !== 'paginated' ? 'active' : ''} onClick={() => setReadingMode('scroll')}>{t('scroll')}</button>
+              </div>
+            </div>
+            <div className="rv-settings-drawer__section">
+              <label>{t('margin')}</label>
+              <div className="rv-settings-drawer__options">
+                {WIDTH_OPTIONS.map((item) => (
+                  <button key={item.value} type="button" className={readingWidth === item.value ? 'active' : ''} onClick={() => setReadingWidth(item.value)}>{t(item.key)}</button>
                 ))}
               </div>
             </div>

@@ -41,7 +41,13 @@ const MOBILE_THEMES: Array<{ value: 'light' | 'cream' | 'sepia' | 'gray' | 'blac
 ]
 
 export function LiseurReader({ data }: { data: BookData }) {
-  const { theme, setTheme, fontFamily, setFontFamily, mobileFontSize, setMobileFontSize, brightness, setBrightness } = useReaderStore()
+  const {
+    theme, setTheme,
+    fontFamily, setFontFamily,
+    mobileFontSize, setMobileFontSize,
+    brightness, setBrightness,
+    readingMode, setReadingMode,
+  } = useReaderStore()
 
   const pagerRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -441,6 +447,11 @@ export function LiseurReader({ data }: { data: BookData }) {
                   onClick={() => setTheme(item.value)}
                 />
               ))}
+            </div>
+            <div className="rv-sheet__label">{t('view')}</div>
+            <div className="rv-sheet__options">
+              <button type="button" className={readingMode !== 'scroll' ? 'active' : ''} onClick={() => setReadingMode('paginated')}>{t('pages')}</button>
+              <button type="button" className={readingMode === 'scroll' ? 'active' : ''} onClick={() => setReadingMode('scroll')}>{t('scroll')}</button>
             </div>
             <div className="rv-sheet__label">{t('size')}</div>
             <div className="rv-mslider">

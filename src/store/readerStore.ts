@@ -7,6 +7,9 @@ import type { ReaderFontId, ReaderTextAlign, ReaderTheme } from '@/lib/types'
 // liseur (light, cream, gray, black) + sepia herdado do desktop.
 export const READER_THEMES: ReaderTheme[] = ['light', 'sepia', 'cream', 'gray', 'dark', 'black']
 
+/** Modo de leitura. `auto` acompanha o dispositivo (desktop rola, celular pagina). */
+export type ReaderMode = 'auto' | 'scroll' | 'paginated'
+
 interface ReaderState {
   theme: ReaderTheme
   fontFamily: ReaderFontId
@@ -15,6 +18,10 @@ interface ReaderState {
   lineHeight: 1.5 | 1.6 | 1.65 | 1.8
   textAlign: ReaderTextAlign
   brightness: number        // 0–100
+  /** scroll = rolagem contínua (textstack); paginated = colunas (liseur). */
+  readingMode: ReaderMode
+  /** Largura máxima da coluna em px (a "margem" do texto). */
+  readingWidth: number
   setTheme: (theme: ReaderTheme) => void
   setFontFamily: (fontFamily: ReaderFontId) => void
   setFontSize: (fontSize: number) => void
@@ -22,6 +29,8 @@ interface ReaderState {
   setLineHeight: (lineHeight: ReaderState['lineHeight']) => void
   setTextAlign: (align: ReaderTextAlign) => void
   setBrightness: (brightness: number) => void
+  setReadingMode: (mode: ReaderMode) => void
+  setReadingWidth: (width: number) => void
 }
 
 export const useReaderStore = create<ReaderState>()(persist((set) => ({
@@ -32,6 +41,8 @@ export const useReaderStore = create<ReaderState>()(persist((set) => ({
   lineHeight: 1.6,
   textAlign: 'left',
   brightness: 100,
+  readingMode: 'auto',
+  readingWidth: 680,
   setTheme: (theme) => set({ theme }),
   setFontFamily: (fontFamily) => set({ fontFamily }),
   setFontSize: (fontSize) => set({ fontSize: Math.max(14, Math.min(28, fontSize)) }),
@@ -39,9 +50,11 @@ export const useReaderStore = create<ReaderState>()(persist((set) => ({
   setLineHeight: (lineHeight) => set({ lineHeight }),
   setTextAlign: (textAlign) => set({ textAlign }),
   setBrightness: (brightness) => set({ brightness: Math.max(45, Math.min(100, Math.round(brightness))) }),
+  setReadingMode: (readingMode) => set({ readingMode }),
+  setReadingWidth: (readingWidth) => set({ readingWidth: Math.max(520, Math.min(900, Math.round(readingWidth))) }),
 }), {
   name: 'readr-reader-preferences',
-  version: 3,
+  version: 4,
   migrate: (persisted: unknown) => {
     const previous = persisted && typeof persisted === 'object' ? persisted as Partial<ReaderState> : null
     // v1/v2 traziam ids antigos de fonte e poucos temas.
@@ -57,6 +70,8 @@ export const useReaderStore = create<ReaderState>()(persist((set) => ({
       lineHeight: previous?.lineHeight === 1.5 || previous?.lineHeight === 1.65 || previous?.lineHeight === 1.8 ? previous.lineHeight : 1.6,
       textAlign: previous?.textAlign === 'center' || previous?.textAlign === 'justify' || previous?.textAlign === 'left' ? previous.textAlign : 'left',
       brightness: typeof previous?.brightness === 'number' ? previous.brightness : 100,
+      readingMode: previous?.readingMode === 'scroll' || previous?.readingMode === 'paginated' ? previous.readingMode : 'auto',
+      readingWidth: typeof previous?.readingWidth === 'number' ? Math.max(520, Math.min(900, previous.readingWidth)) : 680,
     }
   },
   partialize: (state) => ({
@@ -67,6 +82,8 @@ export const useReaderStore = create<ReaderState>()(persist((set) => ({
     lineHeight: state.lineHeight,
     textAlign: state.textAlign,
     brightness: state.brightness,
+    readingMode: state.readingMode,
+    readingWidth: state.readingWidth,
   }),
 }))
 

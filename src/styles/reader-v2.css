@@ -313,6 +313,21 @@
 .rv-scrub__handle { position: absolute; top: 50%; transform: translate(-50%, -50%); width: 4px; height: 22px; border-radius: 2px; background: var(--reader-accent); pointer-events: none; box-shadow: 0 0 0 1px var(--reader-bg); }
 .rv-chrome-bottom__meta { display: flex; justify-content: space-between; margin-top: 8px; font-size: 13px; color: var(--reader-secondary); font-variant-numeric: tabular-nums; }
 
+/* Alternador segmentado (modo de leitura) do sheet mobile */
+.rv-sheet__options { display: flex; gap: 8px; }
+.rv-sheet__options button {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--reader-sheet-border);
+  background: transparent;
+  color: var(--reader-text);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.rv-sheet__options button.active { border-color: var(--reader-accent); background: var(--reader-bg); font-weight: 600; }
+
 /* Bottom sheet do liseur ("Aa") */
 .rv-sheet-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 300; }
 .rv-sheet {

@@ -28,6 +28,18 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
  * 'start' = topo; 'end' = fim do capítulo (pager mobile usa antecedência). */
 export type ReaderPendingJump = { kind: 'start' } | { kind: 'end' } | { kind: 'anchor'; anchor: number }
 
+/** Uma "página" salva é reconhecida por uma janela curta de palavras ao redor
+ *  da âncora — reflow por fonte/tela muda o pixel, nunca a palavra. */
+const BOOKMARK_ANCHOR_WINDOW = 12
+
+function bookmarkNearAnchor(bookmarks: BookData['bookmarks'], chapterStarts: number[], anchor: number) {
+  const chapter = chapterIndexForAnchor(chapterStarts, anchor)
+  return bookmarks.find((item) => {
+    const itemAnchor = Number(item.anchor_offset || 0)
+    return chapterIndexForAnchor(chapterStarts, itemAnchor) === chapter && Math.abs(itemAnchor - anchor) <= BOOKMARK_ANCHOR_WINDOW
+  }) ?? null
+}
+
 export function useReaderActions(
   data: BookData,
   containerRef: React.RefObject<HTMLElement | null>,
@@ -150,11 +162,18 @@ export function useReaderActions(
   const chapter = chapterIndex != null ? data.chapters[chapterIndex] : null
   const chapterStart = chapterIndex != null ? data.chapterStarts[chapterIndex] ?? 0 : 0
   const chapterWords = chapterIndex != null ? data.chapterWordCounts[chapterIndex] ?? 0 : 0
-  const isBookmarked = chapterIndex != null && data.bookmarks.some((item) => item.page_number === chapterIndex)
+  // Identidade do marcador é a âncora, não `page_number`: dois marcadores no
+  // mesmo capítulo deixam de se anular e o reflow não cria duplicatas.
+  const activeBookmark = chapterIndex != null ? bookmarkNearAnchor(data.bookmarks, data.chapterStarts, viewAnchor) : null
+  const isBookmarked = Boolean(activeBookmark)
 
   const toggleBookmark = useCallback(async () => {
+    if (activeBookmark) {
+      await data.toggleBookmarkAt(Number(activeBookmark.anchor_offset || 0), activeBookmark.page_number)
+      return
+    }
     await data.toggleBookmarkAt(viewAnchorRef.current, chapterIndexRef.current)
-  }, [data])
+  }, [data, activeBookmark])
 
   const handleHighlight = useCallback(async (color: HighlightColor) => {
     if (!selection) return
