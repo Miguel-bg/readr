@@ -17,6 +17,7 @@ import {
   updateReadingProgress,
 } from '@/lib/data'
 import { CreatedBookSource, ImportedBookSource } from '@/lib/reader/ReaderSource'
+import { patchLocalServerTime, progressKey, readLocalProgress, writeLocalProgress } from '@/store/progressStore'
 import { wordCount } from './content'
 import type { Book, CreatedBook, HighlightColor, ReaderBookmark, ReaderChapter, ReaderHighlight, UserProfile } from '@/lib/types'
 
@@ -69,8 +70,12 @@ export function useBookData(bookId: string): BookData {
 
   const bookRef = useRef<Book | null>(null)
   const profileRef = useRef<UserProfile | null>(null)
-  const pendingProgress = useRef<{ anchor: number; chapterIndex: number; percent: number } | null>(null)
+  const pendingProgress = useRef<{ anchor: number; chapterIndex: number; percent: number; updatedAt: string } | null>(null)
   const persistTimer = useRef<number | null>(null)
+  const localKeyRef = useRef<string | null>(null)
+  const lastServerUpdatedAt = useRef<string | null>(null)
+  const syncInFlight = useRef(false)
+  const flushRef = useRef<() => void>(() => {})
 
   useEffect(() => {
     let active = true
@@ -108,6 +113,17 @@ export function useBookData(bookId: string): BookData {
           getHighlights(currentProfile.id, loadedBook.id, loadedBook.source).catch(() => []),
         ])
         if (!active) return
+        const key = progressKey(currentProfile.id, loadedBook.id, loadedBook.source)
+        localKeyRef.current = key
+        const serverUpdatedAt = progress?.updated_at ? String(progress.updated_at) : null
+        lastServerUpdatedAt.current = serverUpdatedAt
+        // Conciliação local-first: se este navegador tem uma posição mais nova
+        // (ex.: leitura offline, aba fechada antes do flush), ela vence o D1.
+        const local = readLocalProgress(key)
+        const localIsNewer = Boolean(local && (!serverUpdatedAt || Date.parse(local.updatedAt) > Date.parse(serverUpdatedAt)))
+        const chosenAnchor = localIsNewer && local ? local.anchor : Number(progress?.anchor_offset || 0)
+        const chosenPercent = localIsNewer && local ? local.percent : Number(progress?.percent || 0)
+        const chosenChapter = localIsNewer && local ? local.chapterIndex : Number(progress?.current_page || 0)
         bookRef.current = loadedBook
         profileRef.current = currentProfile
         setProfile(currentProfile)
@@ -115,8 +131,21 @@ export function useBookData(bookId: string): BookData {
         setChapters(loadedChapters)
         setBookmarks((savedBookmarks || []) as ReaderBookmark[])
         setHighlights(savedHighlights || [])
-        setSavedAnchor(Number(progress?.anchor_offset || 0))
-        setSavedPercent(Number(progress?.percent || 0))
+        setSavedAnchor(chosenAnchor)
+        setSavedPercent(chosenPercent)
+        if (localIsNewer) {
+          pendingProgress.current = { anchor: chosenAnchor, chapterIndex: chosenChapter, percent: chosenPercent, updatedAt: local!.updatedAt }
+          // Empurra a posição local mais nova assim que o leitor monta.
+          window.setTimeout(() => flushRef.current(), 2500)
+        } else {
+          writeLocalProgress(key, {
+            anchor: chosenAnchor,
+            chapterIndex: chosenChapter,
+            percent: chosenPercent,
+            updatedAt: serverUpdatedAt || new Date().toISOString(),
+            serverUpdatedAt,
+          })
+        }
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : 'Não foi possível carregar o leitor.')
       } finally {
@@ -147,35 +176,81 @@ export function useBookData(bookId: string): BookData {
     const currentBook = bookRef.current
     const currentProfile = profileRef.current
     if (!payload || !currentBook || !currentProfile) return
+    if (syncInFlight.current) {
+      // Uma posição mais nova chegou enquanto o POST anterior ainda viajava.
+      // Não empilha requests: reagenda para quando o atual terminar.
+      persistTimer.current = window.setTimeout(() => flushRef.current(), 800)
+      return
+    }
+    syncInFlight.current = true
+    const sent = payload
     updateReadingProgress({
       user_id: currentProfile.id,
       book_id: currentBook.id,
       book_source: currentBook.source,
-      current_page: payload.chapterIndex,
-      anchor_offset: payload.anchor,
-      percent: payload.percent,
-    }).then(() => {
-      pendingProgress.current = null
+      current_page: sent.chapterIndex,
+      anchor_offset: sent.anchor,
+      percent: sent.percent,
+      updated_at: sent.updatedAt,
+      base_updated_at: lastServerUpdatedAt.current,
+    }).then((saved) => {
+      const serverUpdatedAt = saved?.updated_at || sent.updatedAt
+      lastServerUpdatedAt.current = serverUpdatedAt
+      if (localKeyRef.current) patchLocalServerTime(localKeyRef.current, serverUpdatedAt)
+      if (pendingProgress.current === sent) pendingProgress.current = null
       setSaveError('')
     }).catch(() => {
+      // O progresso já está no localStorage; o aviso é só sobre a nuvem.
       setSaveError(t('notSaved'))
+    }).finally(() => {
+      syncInFlight.current = false
+      if (pendingProgress.current && pendingProgress.current !== sent && persistTimer.current === null) {
+        persistTimer.current = window.setTimeout(() => flushRef.current(), 900)
+      }
     })
   }, [t])
 
+  useEffect(() => { flushRef.current = flushProgress }, [flushProgress])
+
   const saveProgress = useCallback((anchor: number, chapterIndex: number, percent: number) => {
-    pendingProgress.current = { anchor, chapterIndex, percent }
-    if (persistTimer.current !== null) window.clearTimeout(persistTimer.current)
-    persistTimer.current = window.setTimeout(flushProgress, 900)
-  }, [flushProgress])
+    const previous = pendingProgress.current
+    const updatedAt = new Date().toISOString()
+    pendingProgress.current = { anchor, chapterIndex, percent, updatedAt }
+    // Estado + localStorage no mesmo frame: trocar de modo, fonte ou tela
+    // sempre restaura exatamente daqui, mesmo sem rede.
+    setSavedAnchor(anchor)
+    setSavedPercent(percent)
+    if (localKeyRef.current) {
+      writeLocalProgress(localKeyRef.current, {
+        anchor,
+        chapterIndex,
+        percent,
+        updatedAt,
+        serverUpdatedAt: lastServerUpdatedAt.current,
+      })
+    }
+    if (persistTimer.current !== null) { window.clearTimeout(persistTimer.current); persistTimer.current = null }
+    if (previous && previous.chapterIndex !== chapterIndex) {
+      // Troca de capítulo: sincroniza já, sem esperar a ociosidade.
+      flushRef.current()
+    } else {
+      persistTimer.current = window.setTimeout(() => flushRef.current(), 3000)
+    }
+  }, [])
 
   useEffect(() => {
-    const onPageHide = () => flushProgress()
+    const onPageHide = () => flushRef.current()
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushRef.current()
+    }
     window.addEventListener('pagehide', onPageHide)
+    document.addEventListener('visibilitychange', onVisibilityChange)
     return () => {
       window.removeEventListener('pagehide', onPageHide)
-      flushProgress()
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      flushRef.current()
     }
-  }, [flushProgress])
+  }, [])
 
   const toggleBookmarkAt = useCallback(async (anchor: number, pageNumber: number) => {
     const currentBook = bookRef.current

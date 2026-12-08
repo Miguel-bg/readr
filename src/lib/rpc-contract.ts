@@ -96,7 +96,9 @@ export interface RpcArgs {
   profile_get: { profileId: string }
   profile_update: { changes: ProfileChanges }
   activities_list: { profileId: string }
-  progress_upsert: Omit<ReadingProgress, 'id' | 'updated_at'>
+  /** `updated_at` é o instante local da leitura; `base_updated_at` é o último
+   * carimbo confirmado pelo servidor (conciliação sem sobrescrever outro device). */
+  progress_upsert: Omit<ReadingProgress, 'id' | 'updated_at'> & { updated_at?: string; base_updated_at?: string | null }
   progress_get: { bookId: string; bookSource: BookSource }
   progress_latest: RpcNoArgs
   shelf_list: RpcNoArgs
@@ -148,7 +150,7 @@ export interface RpcResults {
   profile_get: UserProfile | null
   profile_update: UserProfile
   activities_list: Row[]
-  progress_upsert: boolean
+  progress_upsert: ReadingProgress
   progress_get: ReadingProgress | null
   progress_latest: ReadingProgress | null
   shelf_list: Row[]

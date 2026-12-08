@@ -212,10 +212,10 @@ export async function updateBook(bookId: string, payload: CreateBookPayload, use
   await rpc('created_update', { bookId, ...payload })
 }
 
-export async function updateReadingProgress(progress: Omit<ReadingProgress, 'id' | 'updated_at'>) {
+export async function updateReadingProgress(progress: Omit<ReadingProgress, 'id' | 'updated_at'> & { updated_at?: string; base_updated_at?: string | null }) {
   // Item 16 (banca): o último progresso antes de fechar a aba precisa chegar ao
   // servidor — keepalive: true amarra o POST ao ciclo do documento, não à página.
-  await rpc('progress_upsert', { ...progress }, { keepalive: true })
+  return rpc('progress_upsert', { ...progress }, { keepalive: true })
 }
 
 export async function getReadingProgress(userId: string, bookId: string, source: BookSource) {

@@ -5,7 +5,7 @@ import { randomHex } from './auth'
 import type { SessionUser } from './auth'
 import { giveCapacity } from './ratelimit'
 import { RpcError, type RpcArgs, type Row } from '@/lib/rpc-contract'
-import type { Book } from '@/lib/types'
+import type { Book, ReadingProgress } from '@/lib/types'
 import { countWordsInText } from '@/lib/reader/blocks'
 
 export function db() {
@@ -16,6 +16,20 @@ export function db() {
 
 const CHUNK_LENGTH = 200_000 // ~800 KB de UTF-8 no pior caso; limite de linha do D1 é 1 MB
 const now = () => new Date().toISOString()
+
+/** Linha crua de `reading_progress` → tipo de domínio (usado por upsert/get/latest). */
+function progressOut(row: Row): ReadingProgress {
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    book_id: row.book_id,
+    book_source: row.book_source,
+    current_page: Number(row.current_page || 0),
+    anchor_offset: Number(row.anchor_offset || 0),
+    percent: Number(row.percent || 0),
+    updated_at: row.updated_at,
+  }
+}
 
 function safeParseArray(value: unknown): string[] {
   if (Array.isArray(value)) return value.map(String)
@@ -613,40 +627,46 @@ export const handlers = {
     const currentPage = Math.max(0, Number(args.current_page) || 0)
     const anchorOffset = Number(args.anchor_offset || 0)
     const percent = Number(args.percent) || 0
+    // O carimbo vem do cliente porque ele é o único que conhece o instante da
+    // leitura (inclusive offline). O servidor só aceita se não for mais antigo
+    // que o registro atual — outro device não sobrescreve uma posição mais nova.
+    const clientUpdatedAt = typeof args.updated_at === 'string' && args.updated_at ? String(args.updated_at) : now()
+    const existing = await db().prepare('select * from reading_progress where user_id = ? and book_id = ? and book_source = ?')
+      .bind(user.id, bookId, bookSource).first<Row>()
+    if (existing && String(existing.updated_at || '') > clientUpdatedAt) {
+      // Conflito: devolve o estado mais novo para o cliente reconciliar sem
+      // saltar a posição dele por causa de um POST atrasado.
+      return progressOut(existing)
+    }
     const status = percent >= 100 ? 'completed' : 'reading'
     await db().batch([
       db().prepare(`insert into reading_progress (id, user_id, book_id, book_source, current_page, anchor_offset, percent, updated_at)
         values (?, ?, ?, ?, ?, ?, ?, ?)
         on conflict (user_id, book_id, book_source) do update set
           current_page = excluded.current_page, anchor_offset = excluded.anchor_offset, percent = excluded.percent, updated_at = excluded.updated_at`)
-        .bind(crypto.randomUUID(), user.id, bookId, bookSource, currentPage, anchorOffset, percent, now()),
+        .bind(crypto.randomUUID(), user.id, bookId, bookSource, currentPage, anchorOffset, percent, clientUpdatedAt),
       db().prepare(`insert into shelf_items (user_id, book_id, book_source, status, created_at, updated_at) values (?, ?, ?, ?, ?, ?)
         on conflict (user_id, book_id, book_source) do update set status = excluded.status, updated_at = excluded.updated_at`)
         .bind(user.id, bookId, bookSource, status, now(), now()),
     ])
-    return true
+    const saved = await db().prepare('select * from reading_progress where user_id = ? and book_id = ? and book_source = ?')
+      .bind(user.id, bookId, bookSource).first<Row>()
+    return saved ? progressOut(saved) : {
+      user_id: user.id, book_id: bookId, book_source: bookSource as ReadingProgress['book_source'],
+      current_page: currentPage, anchor_offset: anchorOffset, percent, updated_at: clientUpdatedAt,
+    }
   },
 
   async progress_get(args: RpcArgs['progress_get'], user: SessionUser) {
     const row = await db().prepare('select * from reading_progress where user_id = ? and book_id = ? and book_source = ?')
       .bind(user.id, String(args.bookId), String(args.bookSource)).first<Row>()
-    if (!row) return null
-    return {
-      id: row.id, user_id: row.user_id, book_id: row.book_id, book_source: row.book_source,
-      current_page: Number(row.current_page || 0), anchor_offset: Number(row.anchor_offset || 0),
-      percent: Number(row.percent || 0), updated_at: row.updated_at,
-    }
+    return row ? progressOut(row) : null
   },
 
   async progress_latest(_args: RpcArgs['progress_latest'], user: SessionUser) {
     const row = await db().prepare('select * from reading_progress where user_id = ? order by updated_at desc limit 1')
       .bind(user.id).first<Row>()
-    if (!row) return null
-    return {
-      id: row.id, user_id: row.user_id, book_id: row.book_id, book_source: row.book_source,
-      current_page: Number(row.current_page || 0), anchor_offset: Number(row.anchor_offset || 0),
-      percent: Number(row.percent || 0), updated_at: row.updated_at,
-    }
+    return row ? progressOut(row) : null
   },
 
   async shelf_list(_args: RpcArgs['shelf_list'], user: SessionUser) {
