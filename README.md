@@ -47,8 +47,10 @@ Readr is a web-based reading platform that brings together a personal ebook libr
 
 It is designed around two reading interfaces:
 
-- **Desktop:** a TextStack-inspired reading experience.
-- **Mobile:** a Liseur-inspired reading experience.
+- **TextStack:** a continuous-scroll column, inspired by TextStack and used by default on desktop.
+- **Liseur:** a paginated column pager with tap zones, inspired by Liseur and used by default on mobile.
+
+Both interfaces can be selected on any screen, and both share the same anchor-based position model, so switching mode, font, margin or device never loses the exact reading spot.
 
 Beyond opening books, Readr lets readers keep their place, organize books into reading states, save bookmarks and highlights, write reviews, follow other readers, and create books with chapters.
 
@@ -58,12 +60,13 @@ Beyond opening books, Readr lets readers keep their place, organize books into r
 
 ### Reading experience
 
-- Separate desktop and mobile reading interfaces, selected by a responsive reader engine.
-- Desktop reads in a continuous-scroll column; mobile reads in paginated columns with tap zones and a progress scrubber.
+- Two reading modes on every screen: **continuous scroll** and **paginated**. The engine defaults to scroll on desktop and paginated on mobile, and the reader can override it at any time.
+- Paginated mode supports tap zones, a chapter scrubber, and swipe gestures; scroll mode keeps a single centered column.
+- Anchor-based position tracking: a saved position is the global word index of the first visible word, never a page number. Reflowing text with a different font, line spacing, column width, reading mode or viewport re-anchors to the same word.
+- Local-first reading progress: every scroll/page turn writes the position to local storage immediately, then syncs to D1 after ~3 seconds of idle, on chapter change, and when the tab becomes hidden or closes. Conflicts are resolved by `updated_at`, so a stale request never overwrites a newer position from another device.
 - Chapter and table-of-contents navigation.
 - In-book text search with navigation to matching content.
-- Reading progress and anchor-based position tracking, so a saved position is tied to the book content rather than only a screen coordinate.
-- Bookmarks with optional notes.
+- Bookmarks with optional notes. A bookmark is identified by its anchor, so multiple bookmarks inside the same chapter are preserved and reflow does not duplicate them.
 - Text highlights in yellow, green, blue, and pink, with optional notes.
 - Text selection actions, including copy, highlight, note, dictionary lookup, and sharing.
 
@@ -111,13 +114,16 @@ Readr currently accepts these import formats:
 | PDF | PDF.js (`pdfjs-dist`) | PDF documents are processed for reading and text access. |
 | DOCX | Mammoth | Word documents are converted into readable content. |
 
+Parsing runs entirely in the browser. The file is read as an `ArrayBuffer`, the parser is loaded on demand, and only the normalized result is sent to the server. The Worker never receives the raw file for processing, never loads a Node-only parser, and never runs CPU- or memory-heavy extraction. The PDF worker is bundled locally by the build (no external CDN), and there is no `Buffer`, `fs` or `process.versions.node` fallback in the parser.
+
 Imported book records can include metadata, cover information, and a table of contents when that information is available in the source document.
 
 ### Personalization and accessibility
 
 - Six reader color themes: light, cream, sepia, gray, dark, and black.
 - Reader typefaces: Literata, Georgia, Source Sans 3, and OpenDyslexic.
-- Adjustable font size, text alignment, line spacing, and screen brightness.
+- Adjustable font size, text alignment, line spacing, column width (narrow, normal, wide), and screen brightness.
+- Reading mode toggle (paginated or continuous scroll) available in both the desktop settings drawer and the mobile reading sheet; the choice persists across sessions.
 - Light and dark application themes.
 - Interface localization for Portuguese, English, and Spanish.
 
@@ -141,15 +147,15 @@ Metadata and cover extraction depend on the information available in the source 
 | UI | React 19 | Component-based interface |
 | Language | TypeScript 5 | Typed application code |
 | Styling | Tailwind CSS 3 | Responsive styling |
-| Reader state | Zustand 5 | Reader preferences and client-side state |
+| Reader state | Zustand 5 (+ `persist`) | Reader preferences, reading mode and local-first progress |
 | Localization | next-intl 4 | Portuguese, English, and Spanish interface messages |
 | App theme | next-themes 0.4 | Light and dark application themes |
 | Edge runtime | Cloudflare Workers | Application runtime and deployment target |
 | Next.js adapter | OpenNext for Cloudflare 1.20 | Builds the Next.js application for Workers |
 | Database | Cloudflare D1 (SQLite) | Application records and reading data |
-| EPUB processing | JSZip | Reading EPUB package contents |
-| PDF processing | PDF.js | PDF rendering and text access |
-| DOCX processing | Mammoth | DOCX content conversion |
+| EPUB processing | JSZip (browser) | Reading EPUB package contents |
+| PDF processing | PDF.js `pdfjs-dist` (browser, bundled worker) | PDF rendering and text access |
+| DOCX processing | Mammoth (browser) | DOCX content conversion |
 | Icons | Lucide React | Interface icons |
 
 ## Architecture
@@ -169,7 +175,9 @@ Cloudflare Worker via OpenNext
 Cloudflare D1 (SQLite)
 ```
 
-The import flow is: EPUB, PDF or DOCX → format parser → normalized book content → D1. Reader, library, profile and community screens then read that data back through the Worker.
+The import flow runs in the browser first: EPUB, PDF or DOCX → in-browser parser → normalized chapters/blocks → Worker RPC → D1. Only the normalized content and optional original file backup reach the Worker; the parsing itself never runs on the edge. Reader, library, profile and community screens then read that data back through the Worker.
+
+Reading progress takes the opposite route. The reader writes the anchor to `localStorage` synchronously, then a debounced background call sends it to D1. On startup the two records are compared by timestamp and the newer one wins, so offline reading and multiple devices converge without losing the last position.
 
 ### Data storage
 
@@ -188,7 +196,8 @@ The current build keeps page weight and data latency low:
 - List endpoints return metadata only; full book text and chapters are loaded on demand.
 - Anonymous public lists use a short-lived, per-isolate cache. Authenticated responses are never shared.
 - The browser deduplicates concurrent reads and caches them briefly, invalidating on auth changes, tab focus and mutations.
-- EPUB, PDF and DOCX parsers and image compression are loaded only when needed.
+- EPUB, PDF and DOCX parsers and image compression are loaded only when needed, in the browser; they are excluded from the Worker bundle so edge invocations stay small and fast.
+- Reading progress is local-first: position updates touch `localStorage` in the same frame, and D1 syncs are debounced to one request per idle period instead of one per scroll event.
 - New covers and avatars are resized to WebP on upload when that reduces their size.
 - D1 indexes cover catalog ordering, reading progress, shelves and social aggregates.
 - Search is debounced, and long book grids render in batches.
